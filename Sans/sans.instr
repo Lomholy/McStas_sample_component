@@ -34,6 +34,9 @@ DEFINE INSTRUMENT sans(E_i=5, int use_andreas=0, int improved_res = 0, flux_mult
 
 /* The DECLARE section allows us to declare variables or  small      */
 /* functions in C syntax. These may be used in the whole instrument. */
+
+
+
 DECLARE
 %{
   double focus_w;
@@ -44,15 +47,20 @@ DECLARE
   double src_rad;
   double src_focus_w;
   double src_focus_h;
+  double det_dist;
   int print_avg_length;
+  double E;
 %}
-
+USERVARS %{
+  double q_abs;
+%}
 /* The INITIALIZE section is executed when the simulation starts     */
 /* (C code). You may use them as component parameter values.         */
 INITIALIZE
 %{
-  focus_w = 1;
-  focus_h = 1;
+  det_dist = 5;
+  focus_w = 2;
+  focus_h = 2;
   samp_w = 0.01;
   samp_h = 0.01;
   dE = 0.475;
@@ -60,15 +68,14 @@ INITIALIZE
   src_focus_w = samp_w;
   src_focus_h = samp_h;
   if (improved_res){
-    samp_w = 0.000001;
-    samp_h = 0.000001;
     dE = 0.00000000000001;
     src_rad = 0.0000000001;
-    src_focus_w = samp_w - samp_w * 0.01;
-    src_focus_h = samp_h - samp_h * 0.01;
+    src_focus_w = 0.000001;
+    src_focus_h = 0.000001;
   }
 
   print_avg_length = 0;
+  E = E_i;
 
 
 %}
@@ -158,51 +165,53 @@ COMPONENT balls = Sans_spheres(
   target_index=4
 ) WHEN(use_andreas==0) 
 AT (0,0,0) RELATIVE arm_sample
-EXTEND %{
-  double l_smell = l_in + l_out;
-  if (print_avg_length)
-    printf("%g\n", l_smell);
-
-%}
 
 COMPONENT andreas_balls = SANS_spheres2(
   xwidth = samp_w, yheight = samp_h, zthick = 0.001,
   dsdw_inc = 0, singlesp = 1,
   R = 100, phi = 1e-2, drho = 5e11,
   Qmind = 0.001, Qmaxd = 100.25,
-  sc_aim =1, sans_aim = 1
+  sc_aim=1, sans_aim=1 
 ) WHEN (use_andreas == 1)
 AT (0,0,0) RELATIVE PREVIOUS
+// COMPONENT sasviewballs = SasView_sphere(
+//   sld = 50, sld_solvent = 0, radius = 100,
+//   model_scale = 3e-8, model_abs = 0.005,
+//   xwidth = samp_w, yheight = samp_h, zdepth = 0.001,
+//   focus_xw = focus_w, focus_yh = focus_h,
+//   target_index = 4
+// ) WHEN (use_andreas == 1)
+// AT (0, 0, 0) RELATIVE arm_sample
 
 
 
 
 
-
-COMPONENT total_scat = PSD_monitor_4PI(
-    nx = 360,
-    ny = 360,
-    radius=0.1,
-    restore_neutron=1,
-    filename="total_scat"
-) //WHEN (total_scattering==1)
-AT (0, 0, 0) RELATIVE arm_sample
-
-
-COMPONENT arm_det = Arm(
-) AT (0, 0, 0) RELATIVE arm_sample
-ROTATED (0, 0, 0) RELATIVE arm_sample
+COMPONENT arm_q = Arm(
+) AT (0, 0, det_dist) RELATIVE arm_sample
+EXTEND %{
+  PROP_Z0;
+  q_abs = 2 * V2K * SE2V*sqrt(E) * sin (0.5 * atan2 (sqrt (x * x + y * y), det_dist));
+%}
 
 COMPONENT psd_det = PSD_monitor(
     nx = 1000,
     ny = 1000,
-    filename="post_det",
-    xwidth = 1,
-    yheight = 1,
+    filename = "psd_det",
+    xwidth = 2,
+    yheight = 2,
     restore_neutron = 1
-) AT (0, 0, 5) RELATIVE arm_det
+) AT (0, 0, det_dist) RELATIVE arm_sample
 
-
+COMPONENT q_det = Monitor_nD(
+    xwidth = 2,
+    yheight = 2,
+    options = "disk, user1 limits=[0, 0.22] bins=300",
+    user1 = "q_abs",
+    username1 = "|q| [AA^-1]",
+    filename = "q_det",
+    restore_neutron = 1
+) AT (0, 0, det_dist) RELATIVE arm_sample
 
 /* This section is executed when the simulation ends (C code). Other    */
 /* optional sections are : SAVE                                         */

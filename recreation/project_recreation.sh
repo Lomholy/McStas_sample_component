@@ -3,7 +3,7 @@
 
 
 # First move into this folder
-cd $HOME/Phd/Projects/McStas_dev/single_scattering/recreation
+cd $HOME/Phd/Projects/McStas_dev/McStas_sample_components/recreation
 
 #Scan flux
 if test "$1" = "flux"; then
@@ -38,10 +38,13 @@ if test "$1" = "sans"; then
     cd ../Sans
     rm -r ../data/sans
     rm -r ../data/sans_andreas
-    mcrun --mpi=15 -c ../Sans/sans.instr -n 1e9 use_andreas=0\
+    rm -r ../data/sans_improved
+    mcrun --mpi=10 -c ../Sans/sans.instr -n 1e9 use_andreas=0\
     improved_res=0 -d ../data/sans 
-    mcrun --mpi=15 -c ../Sans/sans.instr -n 1e9 use_andreas=1\
+    mcrun --mpi=10 -c ../Sans/sans.instr -n 1e9 use_andreas=1\
     improved_res=0 -d ../data/sans_andreas
+    mcrun --mpi=10 -c ../Sans/sans.instr -n 1e9 use_andreas=0\
+    improved_res=1 -d ../data/sans_improved
     # mcplot ../data/sans
 fi
 

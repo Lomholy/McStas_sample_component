@@ -87,7 +87,7 @@ dist = np.linspace(0.1,5,1000)
 absolute_scattering = n_measured_thick(flux, area, dist, rho, solid, cross, mu)
 fig, ax = plt.subplots(ncols=1, figsize=(10,4))
 ax.plot(dist, absolute_scattering, '-', label="Analytical")
-ax.errorbar(data[0]*100,data[1],data[2], fmt='+', label="McStas")
+ax.errorbar(data[0]*100,data[1],data[2], fmt='o',markersize=2, label="McStas")
 ax.set(xlabel="thickness [cm]", ylabel="Intensity [n/s]", ylim=(0))
 ax.legend()
 fig.tight_layout()
@@ -98,7 +98,6 @@ fig.savefig('../figures/Incoherent_backscattering', dpi=300)
 ################################################################################
 ########## SANS
 ################################################################################
-import pyFAI as pf
 
 def P_sphere(q, R):
     res = 3*(np.sin(q*R) - q*R*np.cos(q*R) )/ (q*R)**3
@@ -132,125 +131,71 @@ def w_att(l_full, mu_a, delta_rho, phi, R, lam):
     k0 = v * V2K
     Isq *= 2 * np.pi / (k0**2)
     print(2 * np.pi / (k0**2))
-    return np.exp(-l_full * 1.00175  * (mu_a * 2200/v + Isq))
+    return np.exp(-l_full * (mu_a * 2200/v + Isq))
 
 def n_measured_sans(flux, dist, solid, sigma_att, phi, delta_rho, q, R, lam):
-
     att_factor = w_att(dist, sigma_att, delta_rho, phi, R, lam)
-
-    
     dsdw = dSigdW(q, R, phi, delta_rho)
-    
     result = flux * dist * solid * att_factor * dsdw
-    
-    # print(f"flux={flux:.4g} dist = {dist:.4g} solid = {solid:.4g} att = {att_factor:.4g}\t product = { dist * solid * att_factor * dsdw}")
-    # for i,k in zip(q, dsdw):
-    #     print(f"q={i}\t dsdw={k}")
-        
     return result
 
 # Load in the sans data
 data = ms.load_data("../data/sans")
-flux = data[2].metadata.total_I # n/s/cm^2
-data = data[4] # And restrict ourselves to the last monitor
-
+data_improved = ms.load_data("../data/sans_improved")
+flux = data[2].metadata.total_I# n/s
 
 # Calculate uncertainty in energy
 wavelength = 1/np.sqrt(5)/0.11056
-d = 0.475
-dwavelength = 1/np.sqrt(5-d)/0.11056
-print(dwavelength/wavelength)
-
-
-# detector = pf.detectors.Detector(100e-5, 100e-5)
-detector = pf.detector_factory("detector")
-detector.set_pixel1(1/1000)
-detector.set_pixel2(1/1000)
-
-# Set the azimuthal integrator
-ai = pf.AzimuthalIntegrator(dist=4.99999, detector=detector)
-
-
-# ai = pf.integrator.azimuthal.AzimuthalIntegrator(dist=5, detector=detector)
-wavelength = 1/np.sqrt(5)/0.11056
-ai.set_wavelength(wavelength*1e-10)
-ai.poni1  = 0.5
-ai.poni2 = 0.5
-two_theta, I, E = ai.integrate1d(data.Intensity, 700, variance=data.Error**2, correctSolidAngle=True, unit="2th_deg") 
-q = np.sin((two_theta)*np.pi/180/2)*4*np.pi/wavelength
-# result = ai.integrate2d(data.Intensity, 100)
-
-
+q = data[-1].xaxis
 dist = 0.001 # m
-# Solid is the solid angle of each bin on the 
-solid = 4 * 10**(-8)#(np.atan(0.5/5)*2)**2
-print(solid)
+# Solid is the solid angle of each bin on the detector.
+k = np.pi * 2 / wavelength
+dq = q[1] - q[0]
+q_edges = np.r_[q - dq/2, q[-1] + dq/2]
+solid =  np.pi *  (q_edges[1:]**2 - q_edges[:-1]**2) / k**2
 delta_rho = 5 # fm/AA^3
 phi = 1e-2 # Unit less
 
 R = 100 # AA
 
-sigma_att = 0 # m^-1
-anal = n_measured_sans(flux, dist, solid, sigma_att, phi,delta_rho, q, R, wavelength)
+sigma_att = 0.5 # m^-1
+anal_raw = n_measured_sans(flux, dist, solid, sigma_att, phi,delta_rho, q, R, wavelength)
+anal_improved = n_measured_sans(data_improved[2].metadata.total_I, dist, solid, sigma_att, phi,delta_rho, q, R, wavelength)
 
-print("Just before mosaic")
-
-fig, ax = plt.subplot_mosaic([['main', 'main'],
-                              ['main', 'main'],
-                              ['diff', 'diff']])
-
-ax['main'].set(yscale="log")
-ax['main'].plot(q,anal, label="Analytical")
-# q = np.insert(q,'main',1e-3)[:-1]
-ax['main'].step(q, I,label="McStas")
-
+fig, ax = plt.subplots()
+ax.plot(q,anal_raw, label="Analytical")
+ax.errorbar(q, data[-1].Intensity, data[-1].Error, fmt="o", markersize=2, label="Sans_spheres")
 # Set legends and labels
-
-ax['main'].grid(True, which='major')
-ax['main'].set(xlabel=r"Q [\AA$^{-1}$]", ylabel=r"Intensity [\#n/s]", ylim=(1e-4))
-
-
-ax['diff'].plot(q,(I-anal)/I * 100,'.b',markersize=2, label=r'Difference as \% of McStas')
-
-ax['diff'].set(ylim = (-40,40), xlabel=r"Q [\AA$^{-1}$]", ylabel=r"Difference [\%]")
+ax.grid(True, which='major')
+ax.set(xlabel=r"Q [\AA$^{-1}$]", ylabel=r"Intensity [\#n/s]", ylim=(1e-4), yscale="log")
 fig.legend()
-
 fig.tight_layout()
 fig.savefig("../figures/SANS.png", dpi=300)
 
-fig, ax = plt.subplot_mosaic([['main', 'main'],
-                              ['main', 'main'],
-                              ['diff', 'diff']])
-
-ax['main'].plot(q,anal, label="Analytical")
-# q = np.insert(q,'main',1e-3)[:-1]
-ax['main'].step(q, I,label="McStas")
-
-# Set legends and labels
-
-ax['main'].grid(True, which='major')
-ax['main'].set(xlabel=r"Q [\AA$^{-1}$]", ylabel=r"Intensity [\#n/s]", ylim=(1e-4))
-
-
-ax['diff'].plot(q,(I-anal)/I * 100,'.b',markersize=2, label=r'Difference as \% of McStas')
-
-ax['diff'].set(ylim = (-40,40), xlabel=r"Q [\AA$^{-1}$]", ylabel=r"Difference [\%]")
-fig.legend()
-
+fig, ax = plt.subplots()
+heat = ax.imshow(data[-2].Intensity, norm='log', extent=data[-2].metadata.limits)
+fig.colorbar(heat, label=r'Intensity [\#n/s]')
+ax.set(xlabel='x [cm]', ylabel ='y [cm]')
 fig.tight_layout()
-fig.savefig("../figures/SANS_non_log.png", dpi=300)
-
-
-
+fig.savefig('../figures/sans_detector.png', dpi=300)
 
 
 fig, ax = plt.subplots()
-heat = ax.imshow(data.Intensity, norm='symlog', extent=data.metadata.limits)
+ax.plot(q,anal_improved, label="Analytical")
+ax.errorbar(q, data_improved[-1].Intensity, data_improved[-1].Error, fmt="o", markersize=2, label="Sans_spheres")
+# Set legends and labels
+ax.grid(True, which='major')
+ax.set(xlabel=r"Q [\AA$^{-1}$]", ylabel=r"Intensity [\#n/s]", ylim=(1e-37), yscale="log")
+fig.legend()
+fig.tight_layout()
+fig.savefig("../figures/SANS_improved.png", dpi=300)
+
+fig, ax = plt.subplots()
+heat = ax.imshow(data_improved[-2].Intensity, norm='log', extent=data_improved[-2].metadata.limits)
 fig.colorbar(heat, label=r'Intensity [\#n/s]')
 ax.set(xlabel='x [cm]', ylabel ='y [cm]')
-
 fig.tight_layout()
-fig.savefig('../figures/sans_detector.png', dpi=300)
+fig.savefig('../figures/sans_detector_improved.png', dpi=300)
 
 
 ################################################################################
