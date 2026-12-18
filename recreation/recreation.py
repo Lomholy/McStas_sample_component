@@ -60,6 +60,7 @@ print(f"Simulation result total = {thin_total:.5f} +/- {thin_total_err:.4g}")
 def n_measured_thick(flux, area, dist, rho, solid, cross, mu):
     solid = 10/(100+(1-np.exp(-2*mu*dist))/2/mu)**2
     result = flux*area*rho*cross*solid/4/np.pi *(1-np.exp(-2*mu*dist))/2/mu
+    print(1/2/mu)
     return result
 # Adjust for using a different wavelength
 wavelength = 1/np.sqrt(10)/0.11056
@@ -167,13 +168,13 @@ ax.plot(q,anal_raw, label="Analytical")
 ax.errorbar(q, data[-1].Intensity, data[-1].Error, fmt="o", markersize=2, label="Sans_spheres")
 # Set legends and labels
 ax.grid(True, which='major')
-ax.set(xlabel=r"Q [\AA$^{-1}$]", ylabel=r"Intensity [\#n/s]", ylim=(1e-4), yscale="log")
+ax.set(xlabel=r"$|\bf{q}|$ [\AA$^{-1}$]", ylabel=r"Intensity [\#n/s]", yscale="log")
 fig.legend()
 fig.tight_layout()
 fig.savefig("../figures/SANS.png", dpi=300)
 
 fig, ax = plt.subplots()
-heat = ax.imshow(data[-2].Intensity, norm='log', extent=data[-2].metadata.limits)
+heat = ax.imshow(data[-2].Intensity, norm='log', extent=data[-2].metadata.limits, vmin=10e-5)
 fig.colorbar(heat, label=r'Intensity [\#n/s]')
 ax.set(xlabel='x [cm]', ylabel ='y [cm]')
 fig.tight_layout()
@@ -185,13 +186,13 @@ ax.plot(q,anal_improved, label="Analytical")
 ax.errorbar(q, data_improved[-1].Intensity, data_improved[-1].Error, fmt="o", markersize=2, label="Sans_spheres")
 # Set legends and labels
 ax.grid(True, which='major')
-ax.set(xlabel=r"Q [\AA$^{-1}$]", ylabel=r"Intensity [\#n/s]", ylim=(1e-37), yscale="log")
+ax.set(xlabel=r"$|\bf{q}|$ [\AA$^{-1}$]", ylabel=r"Intensity [\#n/s]", yscale="log")
 fig.legend()
 fig.tight_layout()
 fig.savefig("../figures/SANS_improved.png", dpi=300)
 
 fig, ax = plt.subplots()
-heat = ax.imshow(data_improved[-2].Intensity, norm='log', extent=data_improved[-2].metadata.limits)
+heat = ax.imshow(data_improved[-2].Intensity, norm='log', extent=data_improved[-2].metadata.limits, vmin=10e-40)
 fig.colorbar(heat, label=r'Intensity [\#n/s]')
 ax.set(xlabel='x [cm]', ylabel ='y [cm]')
 fig.tight_layout()
@@ -279,6 +280,7 @@ fig, ax = plt.subplots(figsize=(12,4), ncols=1)
 ax.plot(nacalf_analytical[0], nacalf_analytical[1], 'x',markersize=10,label='Analytical')
 
 ax.errorbar(nacalf_analytical[0], data_int,yerr=errs, fmt='.', label='McStas simulation')
+print("Relative difference of nacalf comparison" + str((nacalf_analytical[1] - data_int)/nacalf_analytical[1]))
 ax.legend()
 ax.set(ylim=(0))
 
@@ -449,9 +451,9 @@ print("Just before single crystal")
 # Load in the data
 data_single = ms.load_data('../data/single_crystal_ybco')
 data_pretty_plot = ms.load_data('../data/single_crystal_high_wave')
-data_ncrystal = ms.load_data('../data/ncrystal_ybco')
-data_cop = ms.load_data('../data/single_crystal_cop')
-fourPiMon = data_pretty_plot[-5]
+# data_ncrystal = ms.load_data('../data/ncrystal_ybco')
+# data_cop = ms.load_data('../data/single_crystal_cop')
+fourPiMon = data_single[-5]
 azim = (fourPiMon.metadata.limits[0],fourPiMon.metadata.limits[1])
 vert = fourPiMon.metadata.limits[2],fourPiMon.metadata.limits[3]
 
@@ -460,9 +462,7 @@ X, Y = np.meshgrid(np.linspace(*azim, 3600), np.linspace(*vert,3600))
 
 # First plot the 4 Pi monitor
 fig, ax = plt.subplots(figsize=(10,5), ncols=2)
-ax[0].imshow(fourPiMon.Intensity, norm='symlog', 
-             cmap='Blues_r',
-             extent =fourPiMon.metadata.limits, aspect='auto')
+ax[0].imshow(np.where(fourPiMon.Ncount>0, fourPiMon.Intensity, np.nan), extent =fourPiMon.metadata.limits, aspect='auto')
 ax[0].set(xlabel='Horizontal angle [deg]', ylabel='Vertical angle [deg]')
 ax[1].set(xlabel='Horizontal angle [deg]', ylabel='Vertical angle [deg]')
 # Make a mask to select only the data that is within a specific reflection
@@ -474,7 +474,7 @@ mask = ((X>x_min) & (X<x_max))
 mask = mask & ((Y>y_min) & (Y<y_max))
 zoomed_in = np.where(mask, fourPiMon.Intensity, np.nan)   # same shape as X (3600, 3600)
 
-heat = ax[1].imshow(zoomed_in, norm='symlog',cmap='Blues_r', aspect='auto',
+heat = ax[1].imshow(np.where(fourPiMon.Ncount>0, zoomed_in, np.nan), aspect='auto',
                     extent=fourPiMon.metadata.limits)
 ax[1].set_xlim(x_min, x_max)   # zoom in x-range
 ax[1].set_ylim(y_min, y_max)   # zoom in y-range
@@ -512,8 +512,6 @@ def calculate_intensity(
         theta, form_factor)->float:
     return vol/unit_cell**2 * specific_flux/wavelength_band * wavelength**4/(2*np.sin(theta)**2) * form_factor
 
-zoomed_in = np.where(mask, data_single[-5].Intensity, np.nan)   # same shape as X (3600, 3600)
-
 simul_result_ybco = np.sum(zoomed_in[zoomed_in>0])
 err_result_ybco = np.sqrt(np.sum(zoomed_in[zoomed_in>0]**2))
 specific_flux_ybco = data_single[0].metadata.total_I # #n/s /cm^2
@@ -529,12 +527,12 @@ anal_ybco: float = calculate_intensity(vol_ybco, unit_cell_ybco,
                                         wavelength_ybco, theta_ybco, form_factor_ybco)
 
 
-zoomed_in_ncrystal = np.where(mask, data_ncrystal[-5].Intensity, np.nan)   # same shape as X (3600, 3600)
+# zoomed_in_ncrystal = np.where(mask, data_ncrystal[-5].Intensity, np.nan)   # same shape as X (3600, 3600)
 
-simul_result_ybco_ncrystal = np.sum(zoomed_in_ncrystal[zoomed_in_ncrystal>0])
+# simul_result_ybco_ncrystal = np.sum(zoomed_in_ncrystal[zoomed_in_ncrystal>0])
 
 print(f"YBCO Analytical result = {anal_ybco:.4f}\tSimulation result = {simul_result_ybco:.4f} +- {err_result_ybco:.2g}"
-      f"\tncrystal={simul_result_ybco_ncrystal:.4f}"
+      # f"\tncrystal={simul_result_ybco_ncrystal:.4f}"
       )
 print(f"difference={(anal_ybco-simul_result_ybco)/anal_ybco}")
 
@@ -590,7 +588,7 @@ I =  [x[4].total_I/x[1].total_I for x in simulation]
 fig, ax = plt.subplots()
 ax.plot(reflectivity_file[0], reflectivity_file[1], label='Analytical')
 ax.plot(xaxis,I, '.', label='McStas simulation')
-ax.set(xlabel=r'Q [\AA$^{-1}$]', ylabel='Reflectivity')
+ax.set(xlabel=r'$|\bf{q}|$ [\AA$^{-1}$]', ylabel='Reflectivity')
 ax.legend()
 fig.tight_layout()
 fig.savefig('../figures/reflectivity.png', dpi=300)

@@ -72,23 +72,23 @@ fi
 # Single Crystal
 if test "$1" = "single"; then
     cd ../Single_crystal
-    rm -r ../data/single_crystal_cop
+    # rm -r ../data/single_crystal_cop
     rm -r ../data/single_crystal_ybco
-    rm -r ../data/ncrystal_ybco
+    # rm -r ../data/ncrystal_ybco
     rm -r ../data/single_crystal_high_wave
 
     # Copper
-    mcrun --mpi=15 -c ./DMC.instr flux_mult=6.44 -n 1e7\
-    -d ../data/single_crystal_cop mos=20 filename="Copper.cif" dlam=0.1 lam0=1.82 beam_size=0.01\
-     delta_bragg=2
+    # mcrun --mpi=15 -c ./DMC.instr flux_mult=6.44 -n 1e7\
+    # -d ../data/single_crystal_cop mos=20 filename="Copper.cif" dlam=0.1 lam0=1.82 beam_size=0.01\
+    #  delta_bragg=2
 
     # YBCO
-    mcrun --mpi=15 -c ./DMC.instr flux_mult=1e-2 -n 1e6\
+    mcrun --mpi=15 -c ./DMC.instr flux_mult=1e-2 -n 1e8\
     -d ../data/single_crystal_ybco mos=20 dlam=0.2
 
     # NCrystal
-    mcrun --mpi=15 -c ./DMC.instr flux_mult=1e-2 -n 1e8\
-    -d ../data/ncrystal_ybco mos=20 sample=1
+    # mcrun --mpi=15 -c ./DMC.instr flux_mult=1e-2 -n 1e8\
+    # -d ../data/ncrystal_ybco mos=20 sample=1
 
     # High wavelength scan for pretty plot
     mcrun --mpi=15 -c ./DMC.instr flux_mult=3.44 -n 1e7\
